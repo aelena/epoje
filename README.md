@@ -23,8 +23,10 @@ coloured by them, never to quote them):
   shipped with the app as `public/library.json` plus precomputed embeddings in
   `public/library.bin` (~1 MB together).
 - **Your reservoir**: quotes and fragments you collect, kept in this browser's
-  localStorage (add, remove, export/import JSON, or capture from any page with
-  the Chrome extension). Up to two of the five come from it.
+  localStorage (add, remove, export/import JSON). Up to two of the five come
+  from it. With the Chrome extension (`extension/`) you can capture text from
+  any page and draw a random fragment from its popup without visiting the
+  site; the extension keeps its own copy and the two merge when the site is open.
 
 Matching happens **in the browser**: a small embedding model
 (`all-MiniLM-L6-v2`, ~23 MB, fetched once from the Hugging Face hub and cached)
@@ -61,7 +63,7 @@ endpoint directly) from the Vite mode.
 | API (full build) | Python 3.12, Sanic 25 (`src/api`) |
 | LLM | OpenAI, `gpt-4o-mini` by default (`OPENAI_MODEL`; BYOK: any OpenAI-compatible endpoint) |
 | Storage | Browser localStorage (reservoir, theme, BYOK key); SQLite usage log on the server |
-| Extension | Chrome MV3 context-menu capture (`extension/`) |
+| Extension | Chrome MV3: capture, random-fragment popup, two-way sync (`extension/`) |
 
 ## Run locally
 

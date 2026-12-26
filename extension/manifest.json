@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Oblique Angles",
-  "version": "2.0.0",
-  "description": "Capture text for your reservoir of oblique ideas",
+  "version": "3.0.0",
+  "description": "Collect fragments from any page into your reservoir, and draw one at random",
   "permissions": [
     "contextMenus",
     "storage",
@@ -19,7 +19,7 @@
         "http://localhost:8000/*",
         "https://aelena.com/epoje/*"
       ],
-      "js": ["bridge.js"],
+      "js": ["reconcile.js", "bridge.js"],
       "run_at": "document_idle"
     }
   ],

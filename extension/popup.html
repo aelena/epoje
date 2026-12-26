@@ -33,18 +33,47 @@
       font-size: 14px;
     }
 
-    #pending {
-      margin-top: 16px;
-      font-family: 'SF Mono', Menlo, Consolas, monospace;
-      font-size: 11px;
-      color: #666;
+    #fragment {
+      margin-top: 20px;
+      max-height: 260px;
+      overflow-y: auto;
+      font-size: 19px;
+      font-style: italic;
+      line-height: 1.4;
+      overflow-wrap: anywhere;
     }
 
-    #last {
-      margin-top: 16px;
-      font-style: italic;
-      color: #666;
+    .empty #fragment { color: #999; }
+
+    #source {
+      margin-top: 8px;
+      font-family: 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 10px;
+      color: #999;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
+
+    #count { margin-top: 20px; }
+
+    .row {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .row button {
+      margin-top: 12px;
+      padding: 4px 8px;
+      font-family: 'SF Mono', Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      color: #999;
+      border: none;
+    }
+
+    .row button:hover { color: #1a1a1a; }
 
     button {
       margin-top: 20px;
@@ -63,7 +92,7 @@
     @media (prefers-color-scheme: dark) {
       body { color: #e8e6e1; background: #161513; }
       .muted { color: #7d7970; }
-      #pending, #last { color: #a8a49c; }
+      .row button:hover { color: #e8e6e1; }
       button { color: #e8e6e1; border-color: #36332f; }
       button:hover { border-color: #e8e6e1; }
     }
@@ -71,9 +100,13 @@
 </head>
 <body>
   <h1>Reservoir</h1>
-  <p class="muted">select text · right-click · add to reservoir</p>
-  <p id="pending"></p>
-  <p id="last"></p>
+  <p id="fragment"></p>
+  <p id="source"></p>
+  <div class="row">
+    <button id="another">another</button>
+    <button id="copy">copy</button>
+  </div>
+  <p id="count" class="muted"></p>
   <button id="open">open epoche</button>
   <script src="popup.js"></script>
 </body>
