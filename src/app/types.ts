@@ -10,7 +10,6 @@ export const YOUR_RESERVOIR = 'your reservoir'
 export interface OracleRound {
   wisdoms: string[]
   selectedIndex: number
-  sources: string[]  // distinct sources of the fragments behind this round
 }
 
 export interface OracleRequest {

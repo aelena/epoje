@@ -46,11 +46,7 @@ function App() {
         temperature: nextTemperature,
         fragments,
       })
-      setRounds(prev => [...prev, {
-        wisdoms,
-        selectedIndex: Math.floor(Math.random() * wisdoms.length),
-        sources: [...new Set(fragments.map(f => f.source))],
-      }])
+      setRounds(prev => [...prev, { wisdoms, selectedIndex: Math.floor(Math.random() * wisdoms.length) }])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The oracle is silent. Try again.')
     } finally {

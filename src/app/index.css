@@ -489,14 +489,6 @@ body::before {
   font-size: 0.85rem;
 }
 
-.oracle-sources {
-  margin-top: 0.5rem;
-  font-family: var(--font-mono);
-  font-size: 0.65rem;
-  letter-spacing: 0.05em;
-  color: var(--text-muted-light);
-}
-
 /* Key (bring-your-own-key build) */
 .key-view {
   width: 100%;
