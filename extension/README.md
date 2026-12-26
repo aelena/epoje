@@ -8,8 +8,9 @@ wait in the extension until an epoche tab is open, then a small content script
 
 1. Open `chrome://extensions/`, enable **Developer mode**, click **Load unpacked**
    and select this folder.
-2. For a deployed site, add its URL to `content_scripts.matches` in
-   `manifest.json` and set `APP_URL` in `background.js`.
+2. It talks to epoche on localhost and on the GitHub Pages site. For another
+   deployment, add its URL to `content_scripts.matches` in `manifest.json`;
+   `APP_URL` in `background.js` is the page the popup's **open epoche** opens.
 
 ## Usage
 

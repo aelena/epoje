@@ -174,3 +174,7 @@ nul.txt
 
 # Private design notes (kept local)
 _specs/
+
+# Static (GitHub Pages) build output; downloaded books and model for `npm run library`
+dist-pages/
+corpus/.cache/

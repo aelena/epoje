@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useReservoir } from '../contexts/ReservoirContext'
-import { RESERVOIR_MIN_ACTIVE } from '../types'
 
 function hostname(url: string): string {
   try {
@@ -52,16 +51,10 @@ export default function ReservoirView({ onClose }: ReservoirViewProps) {
     }
   }
 
-  const remaining = RESERVOIR_MIN_ACTIVE - items.length
-
   return (
     <div className="reservoir-view">
       <h1 className="title">Reservoir</h1>
-      <p className="subtitle">
-        {remaining > 0
-          ? `fragments that colour the oracle · ${remaining} more to awaken it`
-          : 'fragments that colour the oracle · active'}
-      </p>
+      <p className="subtitle">your own fragments, mixed in with the library's</p>
 
       <textarea
         className="textarea reservoir-input"

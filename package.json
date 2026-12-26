@@ -1,23 +1,30 @@
 {
   "name": "epoche",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:pages": "vite --mode pages",
+    "api": "cd src/api && python server.py",
     "build": "tsc && vite build",
-    "preview": "vite preview",
-    "api": "cd src/api && python server.py"
+    "build:pages": "tsc && vite build --mode pages",
+    "preview:pages": "vite preview --mode pages --outDir dist-pages",
+    "typecheck": "tsc",
+    "test": "vitest run",
+    "library": "node tools/build-library.mjs"
   },
   "dependencies": {
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "@huggingface/transformers": "^4.3.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.1.1",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.2"
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }

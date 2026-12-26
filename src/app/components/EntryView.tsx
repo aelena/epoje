@@ -4,24 +4,24 @@ interface EntryViewProps {
   situation: string
   onSituationChange: (value: string) => void
   onContemplate: () => void
-  isLoading: boolean
   reservoirCount: number
-  reservoirActive: boolean
   onOpenReservoir: () => void
+  keyStatus: 'set' | 'needed' | null  // null: this build has no key screen
+  onOpenKey: () => void
 }
 
 export default function EntryView({
   situation,
   onSituationChange,
   onContemplate,
-  isLoading,
   reservoirCount,
-  reservoirActive,
   onOpenReservoir,
+  keyStatus,
+  onOpenKey,
 }: EntryViewProps) {
   const charCount = situation.length
   const isOverLimit = charCount > MAX_CHARS
-  const canSubmit = situation.trim().length > 0 && !isOverLimit && !isLoading
+  const canSubmit = situation.trim().length > 0 && !isOverLimit
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSubmit) {
@@ -54,12 +54,17 @@ export default function EntryView({
         disabled={!canSubmit}
         style={{ marginTop: '2rem' }}
       >
-        {isLoading ? 'contemplating...' : 'contemplate'}
+        contemplate
       </button>
 
-      <button className="btn-link reservoir-link" onClick={onOpenReservoir}>
-        reservoir{reservoirCount > 0 ? ` · ${reservoirCount}` : ''}{reservoirActive ? ' · active' : ''}
-      </button>
+      <div className="entry-links">
+        <button className="btn-link" onClick={onOpenReservoir}>
+          reservoir{reservoirCount > 0 ? ` · ${reservoirCount}` : ''}
+        </button>
+        {keyStatus && (
+          <button className="btn-link" onClick={onOpenKey}>key · {keyStatus}</button>
+        )}
+      </div>
     </>
   )
 }

@@ -1,5 +1,5 @@
 import os
-import random
+
 from openai import AsyncOpenAI
 
 MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
@@ -14,6 +14,8 @@ def get_client() -> AsyncOpenAI:
     return _client
 
 
+# The browser-only (BYOK) build keeps its own copy of the prompt and parsing in
+# src/app/oracle/prompt.ts: change both together.
 # i18n (future): an ES variant is planned; see "Roadmap: Spanish" in README.md
 SYSTEM_PROMPT = """You are a minimalist philosophical oracle. Your purpose is to offer unexpected angles, intellectual provocations, and reframes based on classical philosophy, Stoicism, Taoism, Zen Buddhism, and Socratic thought.
 
@@ -29,15 +31,14 @@ STRICT RULES:
 
 Given the user's problem or situation, generate oblique perspectives that invite seeing from another angle."""
 
-RESERVOIR_ADDENDUM = """
+FRAGMENTS_ADDENDUM = """
 
-INSPIRATION RESERVOIR:
-The user has collected the following ideas, quotes, and fragments as a source of inspiration. Let these texts subtly influence your response, finding unexpected connections between them and the user's situation. Do not quote them directly, but allow their spirit to inform your oblique perspective.
+INSPIRATION:
+Let the following fragments subtly influence your response, finding unexpected connections between them and the user's situation. Do not quote them directly, but allow their spirit to inform your oblique perspectives.
 
-{reservoir_texts}"""
+"""
 
-MIN_RESERVOIR_SIZE = 10
-RESERVOIR_SAMPLE_SIZE = 5
+FRAGMENT_MAX_CHARS = 300
 AVOID_LIST_SIZE = 30  # ~6 batches in the prompt; older phrases are still filtered in code
 EXTRA_CANDIDATES = 2  # ask for a few more so filtering repeats still leaves `count`
 
@@ -69,30 +70,20 @@ async def generate_wisdoms(
     situation: str,
     previous_wisdoms: list[str],
     temperature: float = 0.7,
-    reservoir_items: list[dict] | None = None,
+    fragments: list[str] | None = None,
     count: int = 5,
 ) -> list[str]:
-    """Generate up to `count` oblique wisdom phrases, never repeating previous ones.
+    """Generate up to `count` oblique phrases, never repeating previous ones.
 
-    Args:
-        situation: The user's creative block or problem
-        previous_wisdoms: Phrases already shown this session
-        temperature: LLM temperature (0.3-1.3)
-        reservoir_items: Optional list of reservoir items to use as inspiration
-        count: Number of wisdoms to return (default 5)
-
-    Returns:
-        1..count unique wisdom strings
+    `fragments` are passages the browser chose as inspiration (from the built-in
+    library and the user's reservoir); see src/app/oracle/sources.ts.
     """
     system_prompt = SYSTEM_PROMPT
-
-    if reservoir_items and len(reservoir_items) >= MIN_RESERVOIR_SIZE:
-        sampled = random.sample(reservoir_items, min(RESERVOIR_SAMPLE_SIZE, len(reservoir_items)))
-        reservoir_texts = "\n".join(
-            f"- \"{item['text'][:200]}{'...' if len(item['text']) > 200 else ''}\""
-            for item in sampled
+    if fragments:
+        system_prompt += FRAGMENTS_ADDENDUM + "\n".join(
+            f'- "{f[:FRAGMENT_MAX_CHARS]}{"..." if len(f) > FRAGMENT_MAX_CHARS else ""}"'
+            for f in fragments
         )
-        system_prompt += RESERVOIR_ADDENDUM.format(reservoir_texts=reservoir_texts)
 
     user_message = f"Situation: {situation}"
 

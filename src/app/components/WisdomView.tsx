@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { OracleRound } from '../types'
+import { OracleRound, YOUR_RESERVOIR } from '../types'
 import Controls from './Controls'
 import WisdomSlider from './WisdomSlider'
 
@@ -9,13 +9,20 @@ interface WisdomViewProps {
   heatLevel: number
   isLoading: boolean
   error: string | null
-  reservoirActive: boolean
   onSliderChange: (index: number) => void
   onMore: () => void
   onLess: () => void
   onCooldown: () => void
   onCopy: (roundIndex: number) => Promise<boolean>
   onReset: () => void
+  onOpenKey: (() => void) | null  // only in the bring-your-own-key build
+}
+
+// "after Lao Tzu, Epictetus and your reservoir": whose fragments coloured a round
+function attribution(sources: string[]): string {
+  const names = [...sources.filter(s => s !== YOUR_RESERVOIR), ...sources.filter(s => s === YOUR_RESERVOIR)]
+  if (names.length < 2) return names.length ? `after ${names[0]}` : ''
+  return `after ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
 export default function WisdomView({
@@ -24,13 +31,13 @@ export default function WisdomView({
   heatLevel,
   isLoading,
   error,
-  reservoirActive,
   onSliderChange,
   onMore,
   onLess,
   onCooldown,
   onCopy,
   onReset,
+  onOpenKey,
 }: WisdomViewProps) {
   const logRef = useRef<HTMLDivElement>(null)
   const [copyState, setCopyState] = useState<{ index: number; ok: boolean } | null>(null)
@@ -63,6 +70,9 @@ export default function WisdomView({
           return (
             <div key={i} className={`oracle-entry ${isLive ? 'live' : ''}`}>
               <p className="oracle-phrase">{round.wisdoms[round.selectedIndex]}</p>
+              {isLive && round.sources.length > 0 && (
+                <p className="oracle-sources">{attribution(round.sources)}</p>
+              )}
 
               {isLive && round.wisdoms.length > 1 && !isLoading && (
                 <WisdomSlider
@@ -100,19 +110,10 @@ export default function WisdomView({
         onCooldown={onCooldown}
       />
 
-      {reservoirActive && (
-        <div className="reservoir-indicator">
-          reservoir active
-        </div>
-      )}
-
-      <button
-        className="btn-link"
-        onClick={onReset}
-        style={{ marginTop: '2rem' }}
-      >
-        new beginning
-      </button>
+      <div className="entry-links">
+        <button className="btn-link" onClick={onReset}>new beginning</button>
+        {onOpenKey && <button className="btn-link" onClick={onOpenKey}>key</button>}
+      </div>
     </>
   )
 }

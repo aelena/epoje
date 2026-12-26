@@ -17,15 +17,15 @@ const STOPS: [number, [number, number, number]][] = [
 export function heatColor(heatLevel: number): string {
   const h = Math.max(0, Math.min(1, heatLevel))
   for (let i = 1; i < STOPS.length; i++) {
-    const [p1, c1] = STOPS[i]
+    const [p1, c1] = STOPS[i]!
     if (h <= p1) {
-      const [p0, c0] = STOPS[i - 1]
+      const [p0, c0] = STOPS[i - 1]!
       const t = (h - p0) / (p1 - p0)
-      const [r, g, b] = c0.map((v, k) => Math.round(v + (c1[k] - v) * t))
+      const [r, g, b] = c0.map((v, k) => Math.round(v + (c1[k]! - v) * t))
       return `rgb(${r}, ${g}, ${b})`
     }
   }
-  const [r, g, b] = STOPS[STOPS.length - 1][1]
+  const [r, g, b] = STOPS[STOPS.length - 1]![1]
   return `rgb(${r}, ${g}, ${b})`
 }
 
@@ -35,13 +35,11 @@ export default function FlameIcon({ heatLevel, onClick }: FlameIconProps) {
   const opacity = 0.55 + Math.abs(heatLevel - 0.4) * 0.75
 
   return (
-    <div
+    <button
       className="flame-container"
       onClick={onClick}
       title="Return to the default temperature"
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onClick()}
+      aria-label="Return to the default temperature"
     >
       <svg
         width="32"
@@ -62,6 +60,6 @@ export default function FlameIcon({ heatLevel, onClick }: FlameIconProps) {
           style={{ opacity: 0.7, transition: 'fill 0.6s ease' }}
         />
       </svg>
-    </div>
+    </button>
   )
 }

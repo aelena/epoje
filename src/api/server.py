@@ -1,21 +1,21 @@
+# ruff: noqa: I001  (the .env must load before llm and database read it at import)
+import logging
 import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 
-# Load environment variables before other imports
 load_dotenv()
 
+import openai
 from sanic import Sanic, json as sanic_json
 from sanic.request import Request
 from sanic.response import JSONResponse
 from sanic_cors import CORS
 
-from database import init_db, create_session, log_interaction
+from database import init_db, log_generation
 from llm import generate_wisdoms
 from ratelimit import RateLimiter
-import random
-import logging
-import openai
 
 logger = logging.getLogger("epoche")
 
@@ -30,9 +30,9 @@ app = Sanic("epoche")
 app.config.PROXIES_COUNT = int(os.getenv("PROXIES_COUNT", "1" if IS_PROD else "0"))
 
 limiter = RateLimiter(
-    per_minute=int(os.getenv("RATE_LIMIT_PER_MINUTE", 6)),
-    per_day=int(os.getenv("RATE_LIMIT_PER_DAY", 60)),
-    global_per_day=int(os.getenv("GLOBAL_DAILY_LIMIT", 2000)),
+    per_minute=int(os.getenv("RATE_LIMIT_PER_MINUTE", "6")),
+    per_day=int(os.getenv("RATE_LIMIT_PER_DAY", "60")),
+    global_per_day=int(os.getenv("GLOBAL_DAILY_LIMIT", "2000")),
 ) if IS_PROD else None
 
 # The frontend uses relative /api URLs (Vite proxy in dev, same origin in prod),
@@ -43,23 +43,41 @@ if cors_origins:
 
 
 @app.before_server_start
-async def setup_db(app):
-    """Initialize database on server start."""
+async def setup_db(app: Sanic) -> None:
     await init_db()
     logger.info("epoche running in %s mode%s", ENV, " (rate limited)" if limiter else "")
 
 
+MAX_SITUATION = 280
+MAX_PREVIOUS = 50
+MAX_FRAGMENTS = 5
+MAX_FRAGMENT_CHARS = 2000
+MIN_TEMP, MAX_TEMP = 0.3, 1.3
+
+
+def _strings(value: object, limit: int) -> list[str]:
+    """A JSON array of strings from untrusted input; anything else is dropped."""
+    if not isinstance(value, list):
+        return []
+    return [v for v in value if isinstance(v, str) and v.strip()][:limit]
+
+
 @app.post("/api/generate")
 async def generate(request: Request) -> JSONResponse:
-    """Generate multiple oblique wisdom phrases."""
-    data = request.json or {}
+    """Generate up to five oblique phrases for a situation."""
+    data = request.json if isinstance(request.json, dict) else {}
 
-    situation = str(data.get("situation", "")).strip()
-    if not situation:
+    situation = data.get("situation")
+    if not isinstance(situation, str) or not situation.strip():
         return sanic_json({"error": "Situation is required"}, status=400)
+    situation = situation.strip()
+    if len(situation) > MAX_SITUATION:
+        return sanic_json({"error": f"Situation must be {MAX_SITUATION} characters or less"}, status=400)
 
-    if len(situation) > 280:
-        return sanic_json({"error": "Situation must be 280 characters or less"}, status=400)
+    temperature = data.get("temperature", 0.7)
+    if isinstance(temperature, bool) or not isinstance(temperature, (int, float)):
+        return sanic_json({"error": "Temperature must be a number"}, status=400)
+    temperature = max(MIN_TEMP, min(MAX_TEMP, float(temperature)))
 
     if limiter:
         retry_after = limiter.check(request.remote_addr or request.ip)
@@ -70,54 +88,29 @@ async def generate(request: Request) -> JSONResponse:
                 headers={"Retry-After": str(retry_after)},
             )
 
-    previous_wisdoms = [str(w) for w in (data.get("previous_wisdoms") or [])][-50:]
-    action = data.get("action", "initial")
-    temperature = max(0.3, min(1.3, float(data.get("temperature", 0.7))))
-    session_id = str(data.get("session_id", "anonymous"))[:64]
-    count = max(1, min(5, int(data.get("count", 5))))
-
-    # The reservoir lives in the browser and is sent with each request:
-    # keep only well-formed items, bounded
-    reservoir_items = [
-        {"text": str(item["text"])[:2000]}
-        for item in (data.get("reservoir_items") or [])[:500]
-        if isinstance(item, dict) and item.get("text")
-    ]
-
-    if action == "initial":
-        await create_session(session_id, situation)
+    previous_wisdoms = _strings(data.get("previous_wisdoms"), 10_000)[-MAX_PREVIOUS:]
+    # The browser picks the fragments (library + the user's reservoir) and sends only those
+    fragments = [f[:MAX_FRAGMENT_CHARS] for f in _strings(data.get("fragments"), MAX_FRAGMENTS)]
 
     try:
         wisdoms = await generate_wisdoms(
             situation=situation,
             previous_wisdoms=previous_wisdoms,
             temperature=temperature,
-            reservoir_items=reservoir_items or None,
-            count=count,
+            fragments=fragments,
         )
-
-        selected_index = random.randint(0, len(wisdoms) - 1)
-
-        await log_interaction(
-            session_id=session_id,
-            action=action,
-            wisdom=wisdoms[selected_index],
-            temperature=temperature,
-            data={"all_wisdoms": wisdoms, "selected_index": selected_index},
-        )
-
-        return sanic_json({
-            "wisdoms": wisdoms,
-            "selected_index": selected_index,
-            "temperature_used": temperature,
-            "reservoir_active": len(reservoir_items) >= 10,
-        })
-
     except Exception as e:
         # Log details server-side; in production don't leak provider errors to clients
         logger.exception("Generation failed")
         message = "The oracle is silent. Try again." if IS_PROD else describe_error(e)
         return sanic_json({"error": message}, status=500)
+
+    try:
+        await log_generation(situation, temperature, fragments, wisdoms)
+    except Exception:
+        logger.exception("Usage log failed")  # never costs the user their answer
+
+    return sanic_json({"wisdoms": wisdoms})
 
 
 def describe_error(e: Exception) -> str:
@@ -135,23 +128,6 @@ def describe_error(e: Exception) -> str:
     return f"[dev] {type(e).__name__}: {e}"
 
 
-@app.post("/api/log")
-async def log_event(request: Request) -> JSONResponse:
-    """Log client-side events."""
-    data = request.json or {}
-
-    session_id = str(data.get("session_id", "anonymous"))[:64]
-    action = data.get("action")
-    event_data = data.get("data", {})
-
-    if action not in ("export", "cooldown", "reset"):
-        return sanic_json({"error": "Invalid action"}, status=400)
-
-    await log_interaction(session_id=session_id, action=action, data=event_data)
-
-    return sanic_json({"logged": True})
-
-
 @app.get("/api/health")
 async def health(request: Request) -> JSONResponse:
     """Health check endpoint."""
@@ -161,12 +137,12 @@ async def health(request: Request) -> JSONResponse:
 # In production, serve the built frontend (npm run build) from the same process
 DIST = Path(__file__).resolve().parents[2] / "dist"
 if IS_PROD and DIST.is_dir():
-    app.static("/", DIST / "index.html", name="index")
-    app.static("/assets", DIST / "assets", name="assets")
+    # index.html, the library files and /assets; /api routes above take precedence
+    app.static("/", DIST, index="index.html", name="site")
 
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", 8000))
+    port = int(os.getenv("PORT", "8000"))
     debug = os.getenv("DEBUG", "false").lower() == "true" and not IS_PROD
 
     app.run(

@@ -1,177 +1,136 @@
-import { useState, useCallback } from 'react'
-import { AppState, DEFAULT_TEMP, MIN_TEMP, MAX_TEMP, GenerateRequest, RESERVOIR_MIN_ACTIVE } from './types'
-import { useWisdom } from './hooks/useWisdom'
+import { useState } from 'react'
+import { DEFAULT_TEMP, MIN_TEMP, MAX_TEMP, OracleRound } from './types'
+import { ask, BYOK } from './oracle'
+import { loadSettings } from './oracle/byok'
+import { chooseFragments, warmUp } from './oracle/sources'
 import { useTheme } from './hooks/useTheme'
 import { useReservoir } from './contexts/ReservoirContext'
 import EntryView from './components/EntryView'
 import WisdomView from './components/WisdomView'
 import ReservoirView from './components/ReservoirView'
+import KeyView from './components/KeyView'
 
-function generateSessionId(): string {
-  return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-}
-
-function initialState(): AppState {
-  return {
-    situation: '',
-    rounds: [],
-    wisdomHistory: [],
-    isLoading: false,
-    hasStarted: false,
-    temperature: DEFAULT_TEMP,
-    sessionId: generateSessionId(),
-    reservoirActive: false,
-    error: null,
-  }
-}
+type Screen = 'oracle' | 'reservoir' | 'key'
 
 function App() {
-  const [state, setState] = useState<AppState>(initialState)
-  const [showReservoir, setShowReservoir] = useState(false)
-  const { items: reservoirItems } = useReservoir()
-  const { generateWisdoms, logAction } = useWisdom()
+  const [screen, setScreen] = useState<Screen>('oracle')
+  const [situation, setSituation] = useState('')
+  const [rounds, setRounds] = useState<OracleRound[]>([])  // oldest first; the last one is live
+  const [temperature, setTemperature] = useState(DEFAULT_TEMP)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [hasKey, setHasKey] = useState(() => !BYOK || !!loadSettings().apiKey)
+  const { items: reservoir } = useReservoir()
   const { theme, toggle: toggleTheme } = useTheme()
 
-  const handleSituationChange = useCallback((value: string) => {
-    setState(prev => ({ ...prev, situation: value }))
-  }, [])
+  const hasStarted = isLoading || rounds.length > 0 || error !== null
+  const heatOf = (t: number) => (t - MIN_TEMP) / (MAX_TEMP - MIN_TEMP)
 
-  const generate = useCallback(async (action: GenerateRequest['action'], temperature: number) => {
-    if (!state.situation.trim() || state.isLoading) return
+  const handleSituationChange = (value: string) => {
+    if (!situation) warmUp()  // first keystroke: start fetching the library and model
+    setSituation(value)
+  }
 
-    setState(prev => ({ ...prev, isLoading: true, hasStarted: true, temperature, error: null }))
+  const generate = async (nextTemperature: number) => {
+    if (!situation.trim() || isLoading) return
+    if (!hasKey) return setScreen('key')
 
+    setTemperature(nextTemperature)
+    setIsLoading(true)
+    setError(null)
     try {
-      const response = await generateWisdoms({
-        situation: state.situation,
-        previous_wisdoms: state.wisdomHistory,
-        action,
-        temperature,
-        session_id: state.sessionId,
-        count: 5,
+      const fragments = await chooseFragments(situation, reservoir, heatOf(nextTemperature))
+      const wisdoms = await ask({
+        situation,
+        previous: rounds.flatMap(r => r.wisdoms),
+        temperature: nextTemperature,
+        fragments,
       })
-
-      setState(prev => ({
-        ...prev,
-        rounds: [...prev.rounds, { wisdoms: response.wisdoms, selectedIndex: response.selected_index }],
-        wisdomHistory: [...prev.wisdomHistory, ...response.wisdoms],
-        isLoading: false,
-        reservoirActive: response.reservoir_active,
-      }))
+      setRounds(prev => [...prev, {
+        wisdoms,
+        selectedIndex: Math.floor(Math.random() * wisdoms.length),
+        sources: [...new Set(fragments.map(f => f.source))],
+      }])
     } catch (err) {
-      setState(prev => ({
-        ...prev,
-        isLoading: false,
-        error: err instanceof Error ? err.message : 'The oracle is silent. Try again.',
-      }))
+      setError(err instanceof Error ? err.message : 'The oracle is silent. Try again.')
+    } finally {
+      setIsLoading(false)
     }
-  }, [state.situation, state.wisdomHistory, state.sessionId, state.isLoading, generateWisdoms])
+  }
 
-  const handleContemplate = useCallback(() => generate('initial', state.temperature), [generate, state.temperature])
+  // Uneven steps on purpose: heating is quicker than cooling
+  const handleMore = () => generate(Math.min(temperature + 0.05 + Math.random() * 0.1, MAX_TEMP))
+  const handleLess = () => generate(Math.max(temperature - 0.03 - Math.random() * 0.05, MIN_TEMP))
 
-  const handleMore = useCallback(() => {
-    const tempIncrease = 0.05 + Math.random() * 0.1
-    generate('more', Math.min(state.temperature + tempIncrease, MAX_TEMP))
-  }, [generate, state.temperature])
-
-  const handleLess = useCallback(() => {
-    const tempDecrease = 0.03 + Math.random() * 0.05
-    generate('less', Math.max(state.temperature - tempDecrease, MIN_TEMP))
-  }, [generate, state.temperature])
-
-  const handleCooldown = useCallback(() => {
-    setState(prev => ({ ...prev, temperature: DEFAULT_TEMP }))
-    logAction({ session_id: state.sessionId, action: 'cooldown', data: {} })
-  }, [state.sessionId, logAction])
-
-  const handleSliderChange = useCallback((index: number) => {
-    // Flipping alternatives only applies to the live (latest) round
-    setState(prev => {
-      if (!prev.rounds.length) return prev
-      const rounds = [...prev.rounds]
-      rounds[rounds.length - 1] = { ...rounds[rounds.length - 1], selectedIndex: index }
-      return { ...prev, rounds }
-    })
-  }, [])
+  // Flipping alternatives only applies to the live (latest) round
+  const handleSliderChange = (index: number) => {
+    setRounds(prev => prev.map((round, i) => (i === prev.length - 1 ? { ...round, selectedIndex: index } : round)))
+  }
 
   // Copies "situation + phrase" (post-it / workshop format). Returns success for UI feedback.
-  const handleCopy = useCallback(async (roundIndex: number): Promise<boolean> => {
-    const round = state.rounds[roundIndex]
+  const handleCopy = async (roundIndex: number): Promise<boolean> => {
+    const round = rounds[roundIndex]
     const wisdom = round?.wisdoms[round.selectedIndex]
     if (!wisdom) return false
-
     try {
-      await navigator.clipboard.writeText(`${state.situation}\n\n${wisdom}`)
+      await navigator.clipboard.writeText(`${situation}\n\n${wisdom}`)
+      return true
     } catch {
       return false
     }
-
-    logAction({
-      session_id: state.sessionId,
-      action: 'export',
-      data: { wisdom, round: roundIndex, index: round.selectedIndex },
-    })
-    return true
-  }, [state.situation, state.rounds, state.sessionId, logAction])
-
-  const handleReset = useCallback(() => {
-    logAction({
-      session_id: state.sessionId,
-      action: 'reset',
-      data: { wisdomCount: state.wisdomHistory.length },
-    })
-    setState(initialState())
-  }, [state.sessionId, state.wisdomHistory.length, logAction])
-
-  const themeToggle = (
-    <button
-      className="theme-toggle"
-      onClick={toggleTheme}
-      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-      title={theme === 'dark' ? 'light' : 'dark'}
-    >
-      {theme === 'dark' ? '○' : '●'}
-    </button>
-  )
-
-  if (showReservoir) {
-    return (
-      <div className="app">
-        {themeToggle}
-        <ReservoirView onClose={() => setShowReservoir(false)} />
-      </div>
-    )
   }
 
-  const heatLevel = (state.temperature - MIN_TEMP) / (MAX_TEMP - MIN_TEMP)
+  const handleReset = () => {
+    setSituation('')
+    setRounds([])
+    setTemperature(DEFAULT_TEMP)
+    setError(null)
+  }
+
+  const closeKey = () => {
+    setHasKey(!!loadSettings().apiKey)
+    setScreen('oracle')
+  }
 
   return (
     <div className="app">
-      {themeToggle}
-      {!state.hasStarted ? (
+      <button
+        className="theme-toggle"
+        onClick={toggleTheme}
+        aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={theme === 'dark' ? 'light' : 'dark'}
+      >
+        {theme === 'dark' ? '○' : '●'}
+      </button>
+
+      {screen === 'reservoir' ? (
+        <ReservoirView onClose={() => setScreen('oracle')} />
+      ) : screen === 'key' ? (
+        <KeyView onClose={closeKey} />
+      ) : !hasStarted ? (
         <EntryView
-          situation={state.situation}
+          situation={situation}
           onSituationChange={handleSituationChange}
-          onContemplate={handleContemplate}
-          isLoading={state.isLoading}
-          reservoirCount={reservoirItems.length}
-          reservoirActive={reservoirItems.length >= RESERVOIR_MIN_ACTIVE}
-          onOpenReservoir={() => setShowReservoir(true)}
+          onContemplate={() => generate(temperature)}
+          reservoirCount={reservoir.length}
+          onOpenReservoir={() => setScreen('reservoir')}
+          keyStatus={BYOK ? (hasKey ? 'set' : 'needed') : null}
+          onOpenKey={() => setScreen('key')}
         />
       ) : (
         <WisdomView
-          situation={state.situation}
-          rounds={state.rounds}
-          heatLevel={heatLevel}
-          isLoading={state.isLoading}
-          error={state.error}
-          reservoirActive={state.reservoirActive}
+          situation={situation}
+          rounds={rounds}
+          heatLevel={heatOf(temperature)}
+          isLoading={isLoading}
+          error={error}
           onSliderChange={handleSliderChange}
           onMore={handleMore}
           onLess={handleLess}
-          onCooldown={handleCooldown}
+          onCooldown={() => setTemperature(DEFAULT_TEMP)}
           onCopy={handleCopy}
           onReset={handleReset}
+          onOpenKey={BYOK ? () => setScreen('key') : null}
         />
       )}
     </div>
