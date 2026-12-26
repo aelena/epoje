@@ -10,6 +10,8 @@ Taoist, Zen and Socratic thought. The drop and the flame regenerate cooler or
 hotter, the dots flip between the five, *copy* puts situation + phrase on the
 clipboard. That is the whole tool: no accounts, no history, no feed.
 
+**Try it:** <https://aelena.com/epoje/> (static build; bring your own model key).
+
 ## Where the phrases come from
 
 Each call gives the model five **fragments** as inspiration (it is told to be
